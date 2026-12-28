@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تجربة رمز واتساب</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; }
+    main { width: min(360px, 92vw); }
+    h1 { font-size: 1.3rem; margin: 0 0 16px; }
+    form { display: grid; gap: 10px; margin-bottom: 12px; }
+    label { font-size: .9rem; }
+    input { font: inherit; font-size: 1.15rem; padding: 10px 12px; border: 1px solid #8887; border-radius: 10px; direction: ltr; text-align: left; letter-spacing: .04em; }
+    button { font: inherit; padding: 11px 12px; border: 0; border-radius: 10px; background: #128c7e; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    .link { background: none; color: #128c7e; padding: 4px 0; justify-self: start; }
+    #msg { min-height: 1.5em; font-size: .95rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>الدخول برقم واتساب</h1>
+
+    <form id="phoneForm">
+      <label for="phone">رقم واتساب بالمفتاح الدولي</label>
+      <input id="phone" inputmode="tel" autocomplete="tel" placeholder="201001234567" required>
+      <button>أرسل الرمز</button>
+    </form>
+
+    <form id="codeForm" hidden>
+      <label for="code">الرمز الذي وصلك على واتساب</label>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" required>
+      <button>تأكيد</button>
+      <button type="button" class="link" id="resend" disabled>إعادة الإرسال</button>
+    </form>
+
+    <p id="msg" role="status"></p>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const latin = (s) => s
+      .replace(/[\u0660-\u0669]/g, (d) => d.charCodeAt(0) - 0x0660)
+      .replace(/[\u06F0-\u06F9]/g, (d) => d.charCodeAt(0) - 0x06f0);
+
+    const errors = {
+      invalid_phone: 'الرقم غير صحيح. اكتبه بالمفتاح الدولي.',
+      wait: 'انتظر قليلًا قبل طلب رمز جديد.',
+      too_many_requests: 'طلبات كثيرة. حاول لاحقًا.',
+      send_failed: 'تعذّر إرسال الرمز. تأكد من الرقم وحاول مرة أخرى.',
+      invalid_input: 'اكتب الرمز المكوّن من 6 أرقام.',
+      expired: 'انتهت صلاحية الرمز. اطلب رمزًا جديدًا.',
+      wrong_code: 'الرمز غير صحيح.',
+      too_many_attempts: 'محاولات كثيرة. اطلب رمزًا جديدًا.',
+    };
+
+    let timer;
+    const say = (text) => { $('msg').textContent = text; };
+
+    async function post(path, body) {
+      try {
+        const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        return await res.json();
+      } catch {
+        return { ok: false };
+      }
+    }
+
+    function countdown(seconds) {
+      clearInterval(timer);
+      const button = $('resend');
+      button.disabled = true;
+      const tick = () => {
+        if (seconds <= 0) {
+          clearInterval(timer);
+          button.disabled = false;
+          button.textContent = 'لم يصلك؟ أعد الإرسال';
+          return;
+        }
+        button.textContent = `إعادة الإرسال بعد ${seconds--} ث`;
+      };
+      tick();
+      timer = setInterval(tick, 1000);
+    }
+
+    async function sendCode() {
+      say('جارٍ الإرسال…');
+      const r = await post('/otp/send', { phone: latin($('phone').value) });
+      if (r.ok) {
+        $('codeForm').hidden = false;
+        $('code').value = '';
+        $('code').focus();
+        say('أرسلنا الرمز على واتساب.');
+        countdown(r.resend_after || 60);
+      } else {
+        say(errors[r.error] || 'حدث خطأ. حاول مرة أخرى.');
+        if (r.retry_after) countdown(r.retry_after);
+      }
+    }
+
+    $('phoneForm').addEventListener('submit', (e) => { e.preventDefault(); sendCode(); });
+    $('resend').addEventListener('click', sendCode);
+
+    $('codeForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const r = await post('/otp/verify', { phone: latin($('phone').value), code: latin($('code').value) });
+      if (r.ok) {
+        clearInterval(timer);
+        $('codeForm').hidden = true;
+        say('تم التحقق من الرقم ✓');
+      } else {
+        const left = r.attempts_left ? ` المحاولات المتبقية: ${r.attempts_left}` : '';
+        say((errors[r.error] || 'حدث خطأ. حاول مرة أخرى.') + left);
+      }
+    });
+  </script>
+</body>
+</html>

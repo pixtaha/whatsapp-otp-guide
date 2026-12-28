@@ -1,0 +1,14 @@
+{
+  "name": "whatsapp-otp-standalone",
+  "version": "1.0.0",
+  "description": "WhatsApp OTP with the Cloud API. No Supabase, no packages.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node --env-file=.env server.js"
+  },
+  "license": "MIT"
+}

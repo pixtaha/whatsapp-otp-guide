@@ -1,0 +1,15 @@
+# Local development only (supabase start).
+# Copy these blocks into your supabase/config.toml.
+# Hosted projects: use the dashboard steps in the README instead.
+
+[auth.sms]
+enable_signup = true
+max_frequency = "60s"
+
+[auth.hook.send_sms]
+enabled = true
+uri = "http://host.docker.internal:54321/functions/v1/send-whatsapp-otp"
+secrets = "env(SEND_SMS_HOOK_SECRET)"
+
+# Serve the function locally without JWT checks (the hook signature protects it):
+#   supabase functions serve send-whatsapp-otp --no-verify-jwt --env-file supabase/functions/.env
